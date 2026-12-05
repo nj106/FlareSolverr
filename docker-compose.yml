@@ -4,6 +4,7 @@ services:
     container_name: flaresolverr
     hostname: ${HOSTNAME}
     network_mode: host
+    mem_limit: 1536m
     environment:
       - LANG=${LANG}
       - GPG_KEY=A035C8C19219BA821ECEA86B64E628F8D684696D
