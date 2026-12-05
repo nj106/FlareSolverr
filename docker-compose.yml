@@ -15,10 +15,7 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
-  # Local egress proxy for flaresolverr sessions: mdcng passes a session
-  # proxy URL; on OCI that must resolve locally (127.0.0.1:8888) and egress
-  # directly from the OCI IP. Reuses the flaresolverr image (multi-arch)
-  # running a minimal CONNECT proxy. Host network so 127.0.0.1 matches.
+  # Local egress proxy for flaresolverr sessions (127.0.0.1:8888, OCI egress).
   flare-egress-proxy:
     image: flaresolverr/flaresolverr:latest
     container_name: flare-egress-proxy
@@ -50,17 +47,14 @@ services:
                     d=c.recv(4096)
                     if not d: return
                     data+=d
-                line=data.split(b"\r\n")[0].decode("latin1")
-                parts=line.split(" ")
+                parts=data.split(b"\r\n")[0].decode("latin1").split(" ")
                 if parts[0].upper()=="CONNECT":
                     host,port=parts[1].rsplit(":",1)
                     up=socket.create_connection((host,int(port)),timeout=30)
                     c.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                     pipe(c,up)
                 else:
-                    # plain HTTP proxy request: absolute URI
-                    uri=parts[1]
-                    rest=uri.split("://",1)[1]
+                    rest=parts[1].split("://",1)[1]
                     hostport,_,path=rest.partition("/")
                     if ":" in hostport: host,port=hostport.rsplit(":",1); port=int(port)
                     else: host,port=hostport,80
@@ -73,12 +67,12 @@ services:
                 try: c.close()
                 except Exception: pass
         srv=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
-srv.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-srv.bind(("127.0.0.1",8888)); srv.listen(64)
-print("egress proxy on 127.0.0.1:8888",flush=True)
-while True:
-    c,_=srv.accept()
-    threading.Thread(target=handle,args=(c,),daemon=True).start()
+        srv.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        srv.bind(("127.0.0.1",8888)); srv.listen(64)
+        print("egress proxy on 127.0.0.1:8888",flush=True)
+        while True:
+            c,_=srv.accept()
+            threading.Thread(target=handle,args=(c,),daemon=True).start()
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
