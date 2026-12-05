@@ -17,13 +17,68 @@ services:
 
   # Local egress proxy for flaresolverr sessions: mdcng passes a session
   # proxy URL; on OCI that must resolve locally (127.0.0.1:8888) and egress
-  # directly from the OCI IP. Host network so 127.0.0.1 matches flaresolverr.
+  # directly from the OCI IP. Reuses the flaresolverr image (multi-arch)
+  # running a minimal CONNECT proxy. Host network so 127.0.0.1 matches.
   flare-egress-proxy:
-    image: vimagick/tinyproxy:latest
+    image: flaresolverr/flaresolverr:latest
     container_name: flare-egress-proxy
     network_mode: host
     mem_limit: 128m
     restart: unless-stopped
+    entrypoint: ["/usr/local/bin/python", "-u", "-c"]
+    command:
+      - |
+        import socket, threading, select
+        def pipe(a,b):
+            try:
+                while True:
+                    r,_,_=select.select([a,b],[],[],120)
+                    if not r: break
+                    for s in r:
+                        d=s.recv(65536)
+                        if not d: raise ConnectionError
+                        (b if s is a else a).sendall(d)
+            except Exception: pass
+            finally:
+                for s in (a,b):
+                    try: s.close()
+                    except Exception: pass
+        def handle(c):
+            try:
+                data=b""
+                while b"\r\n\r\n" not in data:
+                    d=c.recv(4096)
+                    if not d: return
+                    data+=d
+                line=data.split(b"\r\n")[0].decode("latin1")
+                parts=line.split(" ")
+                if parts[0].upper()=="CONNECT":
+                    host,port=parts[1].rsplit(":",1)
+                    up=socket.create_connection((host,int(port)),timeout=30)
+                    c.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    pipe(c,up)
+                else:
+                    # plain HTTP proxy request: absolute URI
+                    uri=parts[1]
+                    rest=uri.split("://",1)[1]
+                    hostport,_,path=rest.partition("/")
+                    if ":" in hostport: host,port=hostport.rsplit(":",1); port=int(port)
+                    else: host,port=hostport,80
+                    up=socket.create_connection((host,port),timeout=30)
+                    head=data.split(b"\r\n\r\n",1)
+                    reqline=f"{parts[0]} /{path} {parts[2]}".encode()
+                    up.sendall(reqline+b"\r\n"+head[1] if len(head)>1 else reqline+b"\r\n\r\n")
+                    pipe(c,up)
+            except Exception:
+                try: c.close()
+                except Exception: pass
+        srv=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+srv.bind(("127.0.0.1",8888)); srv.listen(64)
+print("egress proxy on 127.0.0.1:8888",flush=True)
+while True:
+    c,_=srv.accept()
+    threading.Thread(target=handle,args=(c,),daemon=True).start()
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
