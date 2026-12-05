@@ -6,14 +6,27 @@ services:
     network_mode: host
     mem_limit: 1536m
     environment:
-      - LANG=${LANG}
-      - GPG_KEY=A035C8C19219BA821ECEA86B64E628F8D684696D
-      - PYTHON_VERSION=3.11.16
-      - PYTHON_SHA256=91bcdebfdde239a003ae93738a7fce0f9230fee5c4bc2b86f6e6e8c6f98aabe8
+      - LANG=${LANG:-en_US.UTF-8}
     volumes:
-      - ${FLARESOLVERR_CONFIG_PATH}:/config
+      - flaresolverr_config:/config
     restart: unless-stopped
     command: ["/usr/local/bin/python", "-u", "/app/flaresolverr.py"]
     entrypoint: ["/usr/bin/dumb-init", "--"]
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
+
+  # Local egress proxy for flaresolverr sessions: mdcng passes a session
+  # proxy URL; on OCI that must resolve locally (127.0.0.1:8888) and egress
+  # directly from the OCI IP. Host network so 127.0.0.1 matches flaresolverr.
+  flare-egress-proxy:
+    image: vimagick/tinyproxy:latest
+    container_name: flare-egress-proxy
+    network_mode: host
+    mem_limit: 128m
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+volumes:
+  flaresolverr_config:
+    name: flaresolverr_config
