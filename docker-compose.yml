@@ -5,6 +5,7 @@ services:
     hostname: ${HOSTNAME}
     network_mode: host
     mem_limit: 1536m
+    shm_size: 1g
     environment:
       - LANG=${LANG:-en_US.UTF-8}
     volumes:
