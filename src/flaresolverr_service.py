@@ -5,7 +5,7 @@ import time
 from datetime import timedelta
 from html import escape
 from random import uniform
-from urllib.parse import unquote, quote
+from urllib.parse import unquote, quote, urlparse
 
 from func_timeout import FunctionTimedOut, func_timeout
 from selenium.common import TimeoutException
@@ -387,7 +387,24 @@ def _evil_logic(req: V1RequestBase, driver: WebDriver, method: str) -> Challenge
         logging.debug(f'Setting cookies...')
         for cookie in req.cookies:
             driver.delete_cookie(cookie['name'])
-            driver.add_cookie(cookie)
+            # Cookies sent without an explicit domain (e.g. mdcng's mgstage
+            # 'adc' age-confirmation cookie) make ChromeDriver raise
+            # "invalid cookie domain" when the current page host differs
+            # from the target after redirects. Default the domain to the
+            # request host, and fall back to CDP Network.setCookie (which
+            # scopes the cookie by URL) if add_cookie still rejects it.
+            if not cookie.get('domain'):
+                host = urlparse(req.url).hostname
+                if host:
+                    cookie = {**cookie, 'domain': host}
+            try:
+                driver.add_cookie(cookie)
+            except Exception:
+                logging.debug(f"add_cookie failed for {cookie.get('name')}, retrying via CDP")
+                params = {'name': cookie['name'], 'value': cookie.get('value', ''), 'url': req.url}
+                if cookie.get('path'):
+                    params['path'] = cookie['path']
+                driver.execute_cdp_cmd('Network.setCookie', params)
         # reload the page
         if method == 'POST':
             _post_request(req, driver)
