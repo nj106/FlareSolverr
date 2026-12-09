@@ -37,7 +37,12 @@ RUN dpkg -i /libgl1-mesa-dri.deb \
     && rm -f /usr/lib/x86_64-linux-gnu/mfx/* \
     # Create flaresolverr user
     && useradd --home-dir /app --shell /bin/sh flaresolverr \
-    && mv /usr/bin/chromedriver chromedriver \
+    # cp -L dereferences the /usr/bin/chromedriver symlink so /app holds a
+    # real binary owned by the flaresolverr user; a plain mv keeps the
+    # symlink to the root-owned target and undetected_chromedriver's
+    # patcher then fails with "Permission denied: /app/chromedriver".
+    && cp -L /usr/bin/chromedriver chromedriver \
+    && chmod 755 chromedriver \
     && chown -R flaresolverr:flaresolverr . \
     # Create config dir
     && mkdir /config \
