@@ -1,10 +1,6 @@
 services:
   flaresolverr:
-    # Built locally from this fork (cookie-domain fix); upstream image is
-    # no longer used for the solver service, so watchtower is disabled
-    # for it below and updates happen via stack redeploy rebuilds.
-    build: .
-    image: flaresolverr-local:latest
+    image: flaresolverr/flaresolverr:latest
     container_name: flaresolverr
     hostname: ${HOSTNAME}
     network_mode: host
@@ -17,6 +13,8 @@ services:
     restart: unless-stopped
     command: ["/usr/local/bin/python", "-u", "/app/flaresolverr.py"]
     entrypoint: ["/usr/bin/dumb-init", "--"]
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
 
   # Local egress proxy for flaresolverr sessions (127.0.0.1:8888, OCI egress).
   flare-egress-proxy:
